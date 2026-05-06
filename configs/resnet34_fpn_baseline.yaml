@@ -1,0 +1,12 @@
+# Lighter baseline variant from backbones.md.
+# Same FPN design as ResNet-50, with lower memory and compute cost.
+base: base_voc.yaml
+
+model:
+  encoder: resnet34
+  decoder: fpn
+  decoder_channels: 256
+
+train:
+  output_dir: runs/resnet34_fpn_baseline
+

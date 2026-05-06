@@ -1,0 +1,16 @@
+# Small smoke-test preset.
+# No pretrained weights and low decoder width; useful for checking the data/training loop quickly.
+base: base_voc.yaml
+
+model:
+  input_size: [224, 224]
+  encoder: simple
+  decoder: simple
+  pretrained: false
+  decoder_channels: 128
+
+train:
+  epochs: 2
+  batch_size: 4
+  output_dir: runs/simple_smoke_test
+

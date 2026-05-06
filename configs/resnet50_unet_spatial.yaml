@@ -1,0 +1,12 @@
+# Better spatial-detail preset from backbones.md.
+# U-Net-style skip fusion helps recover sharper center heatmaps.
+base: base_voc.yaml
+
+model:
+  encoder: resnet50
+  decoder: unet
+  decoder_channels: 256
+
+train:
+  output_dir: runs/resnet50_unet_spatial
+

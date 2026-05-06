@@ -19,7 +19,13 @@ def main() -> None:
     args = parser.parse_args()
     cfg = load_config(args.config)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = build_model(cfg.data["model"]["encoder"], cfg.data["model"]["decoder"], cfg.output_channels).to(device)
+    model = build_model(
+        cfg.data["model"]["encoder"],
+        cfg.data["model"]["decoder"],
+        cfg.output_channels,
+        pretrained=False,
+        decoder_channels=int(cfg.data["model"].get("decoder_channels", 256)),
+    ).to(device)
     state = torch.load(args.checkpoint, map_location=device)
     model.load_state_dict(state["model"])
     model.eval()
@@ -38,4 +44,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

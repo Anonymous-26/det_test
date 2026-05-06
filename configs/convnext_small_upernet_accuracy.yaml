@@ -1,0 +1,12 @@
+# Accuracy-oriented preset from backbones.md.
+# ConvNeXt-S + UPerNet-style decoder is a strong convolutional dense-prediction option.
+base: base_voc.yaml
+
+model:
+  encoder: convnext_small
+  decoder: upernet
+  decoder_channels: 256
+
+train:
+  output_dir: runs/convnext_small_upernet_accuracy
+

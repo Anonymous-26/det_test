@@ -183,7 +183,13 @@ def main() -> None:
         shuffle=False,
         pin_memory=pin_memory,
     )
-    model = build_model(cfg.data["model"]["encoder"], cfg.data["model"]["decoder"], cfg.output_channels).to(device)
+    model = build_model(
+        cfg.data["model"]["encoder"],
+        cfg.data["model"]["decoder"],
+        cfg.output_channels,
+        pretrained=bool(cfg.data["model"].get("pretrained", False)),
+        decoder_channels=int(cfg.data["model"].get("decoder_channels", 256)),
+    ).to(device)
     loss_fn = OmniRGBLoss(cfg.num_classes, train_cfg["center_weight"], train_cfg["size_weight"])
     optimizer = torch.optim.AdamW(model.parameters(), lr=train_cfg["lr"])
     output_dir = Path(train_cfg["output_dir"])

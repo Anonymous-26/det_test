@@ -1,0 +1,12 @@
+# Recommended baseline from backbones.md.
+# Stable first serious baseline: ResNet-50 C2-C5 features + FPN dense decoder.
+base: base_voc.yaml
+
+model:
+  encoder: resnet50
+  decoder: fpn
+  decoder_channels: 256
+
+train:
+  output_dir: runs/resnet50_fpn_baseline
+

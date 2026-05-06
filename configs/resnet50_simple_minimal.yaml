@@ -1,0 +1,12 @@
+# Minimal decoder reference.
+# Uses the validated ResNet-50 encoder with the simplest dense upsampling decoder.
+base: base_voc.yaml
+
+model:
+  encoder: resnet50
+  decoder: simple
+  decoder_channels: 256
+
+train:
+  output_dir: runs/resnet50_simple_minimal
+

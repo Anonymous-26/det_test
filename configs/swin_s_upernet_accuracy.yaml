@@ -1,0 +1,12 @@
+# Accuracy-oriented preset from backbones.md.
+# Swin-S + UPerNet-style pyramid pooling/fusion favors stronger multi-scale dense prediction.
+base: base_voc.yaml
+
+model:
+  encoder: swin_s
+  decoder: upernet
+  decoder_channels: 256
+
+train:
+  output_dir: runs/swin_s_upernet_accuracy
+

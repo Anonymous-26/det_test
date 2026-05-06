@@ -33,7 +33,13 @@ def main() -> None:
         year=cfg.data["dataset"].get("year"),
     )
     loader = DataLoader(dataset, batch_size=1, shuffle=False, num_workers=cfg.data["train"]["workers"])
-    model = build_model(cfg.data["model"]["encoder"], cfg.data["model"]["decoder"], cfg.output_channels).to(device)
+    model = build_model(
+        cfg.data["model"]["encoder"],
+        cfg.data["model"]["decoder"],
+        cfg.output_channels,
+        pretrained=False,
+        decoder_channels=int(cfg.data["model"].get("decoder_channels", 256)),
+    ).to(device)
     model.load_state_dict(torch.load(args.checkpoint, map_location=device)["model"])
     model.eval()
 

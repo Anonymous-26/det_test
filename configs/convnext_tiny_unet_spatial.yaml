@@ -1,0 +1,12 @@
+# Better spatial-detail preset from backbones.md.
+# ConvNeXt-T encoder with U-Net decoder balances modern convolutional features and localization.
+base: base_voc.yaml
+
+model:
+  encoder: convnext_tiny
+  decoder: unet
+  decoder_channels: 256
+
+train:
+  output_dir: runs/convnext_tiny_unet_spatial
+

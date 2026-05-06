@@ -27,9 +27,27 @@ class Config:
 
 
 def load_config(path: str | Path) -> Config:
-    with Path(path).open("r", encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+    data = _load_yaml_with_base(Path(path))
     if data["dataset"]["name"].lower() == "coco":
         raise NotImplementedError("COCO is selectable in config, but this implementation currently supports VOC only.")
     return Config(data)
 
+
+def _load_yaml_with_base(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    base = data.pop("base", None)
+    if base is None:
+        return data
+    base_data = _load_yaml_with_base(path.parent / base)
+    return _deep_merge(base_data, data)
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged

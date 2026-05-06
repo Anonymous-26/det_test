@@ -1,0 +1,12 @@
+# Transformer-balanced preset from backbones.md.
+# Swin-T hierarchical features + SegFormer-style MLP decoder for dense RGB-map prediction.
+base: base_voc.yaml
+
+model:
+  encoder: swin_t
+  decoder: segformer
+  decoder_channels: 256
+
+train:
+  output_dir: runs/swin_t_segformer_transformer
+

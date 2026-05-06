@@ -1,0 +1,12 @@
+# Lightweight preset from backbones.md.
+# EfficientNet-B0 + BiFPN follows the EfficientDet-style validated pairing.
+base: base_voc.yaml
+
+model:
+  encoder: efficientnet_b0
+  decoder: bifpn
+  decoder_channels: 128
+
+train:
+  output_dir: runs/efficientnet_b0_bifpn_lightweight
+

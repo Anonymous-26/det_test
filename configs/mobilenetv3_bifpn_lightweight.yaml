@@ -1,0 +1,12 @@
+# Lightweight preset from backbones.md.
+# MobileNetV3-Large + BiFPN is suitable when speed and memory are more important than peak accuracy.
+base: base_voc.yaml
+
+model:
+  encoder: mobilenet_v3_large
+  decoder: bifpn
+  decoder_channels: 128
+
+train:
+  output_dir: runs/mobilenetv3_bifpn_lightweight
+
