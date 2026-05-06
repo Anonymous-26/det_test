@@ -3,4 +3,5 @@ Pillow
 PyYAML
 tensorboard
 torch
+torchvision
 tqdm

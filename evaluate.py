@@ -53,7 +53,7 @@ def main() -> None:
             _, ground_truths[image_id] = resize(image, boxes, cfg.image_size)
 
     metrics = evaluate_voc(predictions, ground_truths, cfg.num_classes)
-    for name, ap in zip(cfg.data["dataset"]["classes"], metrics["AP"], strict=False):
+    for name, ap in zip(cfg.data["dataset"]["classes"], metrics["AP"], strict=False): # type: ignore
         if not math.isnan(ap):
             print(f"AP/{name}: {ap:.4f}")
     print(f"mAP: {metrics['mAP']:.4f}")

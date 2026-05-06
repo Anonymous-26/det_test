@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +51,23 @@ def draw_detections(image: Image.Image, detections: list[dict[str, float | int]]
     return output
 
 
+def heatmap_to_image(heatmap: np.ndarray) -> Image.Image:
+    heatmap = np.clip(heatmap, 0.0, 1.0)
+    red = np.clip(3.0 * heatmap - 1.0, 0.0, 1.0)
+    green = np.clip(3.0 * heatmap, 0.0, 1.0) - np.clip(3.0 * heatmap - 2.0, 0.0, 1.0)
+    blue = np.clip(1.0 - 3.0 * heatmap, 0.0, 1.0)
+    rgb = np.stack([red, green, blue], axis=-1)
+    return Image.fromarray((rgb * 255.0).astype(np.uint8))
+
+
+def center_heatmap(pred: torch.Tensor, num_classes: int) -> np.ndarray:
+    return pred[:num_classes].detach().cpu().amax(dim=0).numpy()
+
+
+def blend_heatmap(image: Image.Image, heatmap_image: Image.Image, alpha: float = 0.45) -> Image.Image:
+    return Image.blend(image.convert("RGB"), heatmap_image.convert("RGB"), alpha)
+
+
 def run_periodic_inference(
     model: torch.nn.Module,
     loader: DataLoader,
@@ -62,6 +80,12 @@ def run_periodic_inference(
     model.eval()
     inference_dir = output_dir / "inference" / f"epoch_{epoch:03d}"
     inference_dir.mkdir(parents=True, exist_ok=True)
+    original_dir = inference_dir / "original"
+    heatmap_dir = inference_dir / "heatmap"
+    heatmap_overlay_dir = inference_dir / "heatmap_overlay"
+    original_dir.mkdir(exist_ok=True)
+    heatmap_dir.mkdir(exist_ok=True)
+    heatmap_overlay_dir.mkdir(exist_ok=True)
     records = []
     samples = int(cfg.data["train"].get("inference_samples", 4))
     saved = 0
@@ -69,19 +93,27 @@ def run_periodic_inference(
     with torch.no_grad():
         for batch in loader:
             images = batch["image"].to(device, non_blocking=True)
+            pred = model(images)
             detections_batch = decode_tensor(
-                model(images),
+                pred,
                 cfg.data["decode"]["confidence"],
                 cfg.data["decode"]["max_detections"],
             )
             for idx, detections in enumerate(detections_batch):
                 image_id = batch["image_id"][idx]
                 image = tensor_to_image(batch["image"][idx])
+                heatmap_image = heatmap_to_image(center_heatmap(pred[idx], cfg.num_classes))
                 overlay = draw_detections(image, detections, cfg.data["dataset"]["classes"])
+                heatmap_overlay = blend_heatmap(image, heatmap_image)
+                image.save(original_dir / f"{image_id}.jpg")
                 overlay.save(inference_dir / f"{image_id}.jpg")
+                heatmap_image.save(heatmap_dir / f"{image_id}.jpg")
+                heatmap_overlay.save(heatmap_overlay_dir / f"{image_id}.jpg")
                 records.append({"image_id": image_id, "detections": detections})
                 if writer is not None and saved == 0:
                     writer.add_image("inference/sample", np.asarray(overlay), epoch, dataformats="HWC")
+                    writer.add_image("inference/center_heatmap", np.asarray(heatmap_image), epoch, dataformats="HWC")
+                    writer.add_image("inference/heatmap_overlay", np.asarray(heatmap_overlay), epoch, dataformats="HWC")
                 saved += 1
                 if saved >= samples:
                     (inference_dir / "predictions.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
@@ -92,9 +124,35 @@ def run_periodic_inference(
     model.train()
 
 
+def resolve_checkpoint(output_dir: Path, resume: bool, checkpoint: str | None) -> Path | None:
+    if checkpoint:
+        return Path(checkpoint)
+    if resume:
+        return output_dir / "last.pt"
+    return None
+
+
+def load_checkpoint(
+    path: Path,
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    device: torch.device,
+) -> int:
+    if not path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {path}")
+    state = torch.load(path, map_location=device)
+    model.load_state_dict(state["model"])
+    if "optimizer" in state:
+        optimizer.load_state_dict(state["optimizer"])
+    return int(state.get("epoch", 0))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--checkpoint")
+    parser.add_argument("--start-epoch", type=int)
     args = parser.parse_args()
     cfg = load_config(args.config)
     train_cfg = cfg.data["train"]
@@ -130,11 +188,20 @@ def main() -> None:
     optimizer = torch.optim.AdamW(model.parameters(), lr=train_cfg["lr"])
     output_dir = Path(train_cfg["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(args.config, output_dir / "config.yaml")
+    start_epoch = 0
+    checkpoint_path = resolve_checkpoint(output_dir, args.resume, args.checkpoint)
+    if checkpoint_path is not None:
+        start_epoch = load_checkpoint(checkpoint_path, model, optimizer, device)
+        print(f"Loaded checkpoint: {checkpoint_path} (start_epoch={start_epoch})")
+    if args.start_epoch is not None:
+        start_epoch = args.start_epoch
+        print(f"Using explicit start_epoch={start_epoch}")
     writer = SummaryWriter(output_dir / "tensorboard") if SummaryWriter is not None else None
     if writer is None:
         print("TensorBoard is not installed. Install requirements.txt to enable loss monitoring.")
 
-    for epoch in range(train_cfg["epochs"]):
+    for epoch in range(start_epoch, train_cfg["epochs"]):
         model.train()
         running = 0.0
         progress = tqdm(loader, desc=f"epoch {epoch + 1}/{train_cfg['epochs']}")
@@ -157,7 +224,15 @@ def main() -> None:
         if writer is not None:
             writer.add_scalar("loss/train_epoch", epoch_loss, epoch + 1)
             writer.add_scalar("lr", optimizer.param_groups[0]["lr"], epoch + 1)
-        torch.save({"model": model.state_dict(), "config": cfg.data}, output_dir / "last.pt")
+        torch.save(
+            {
+                "epoch": epoch + 1,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "config": cfg.data,
+            },
+            output_dir / "last.pt",
+        )
         if (epoch + 1) % int(train_cfg.get("inference_interval", 10)) == 0:
             run_periodic_inference(model, inference_loader, device, cfg, epoch + 1, output_dir, writer)
         print(f"epoch={epoch + 1} loss={epoch_loss:.6f}")
