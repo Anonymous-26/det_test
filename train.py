@@ -14,6 +14,7 @@ from tqdm import tqdm
 from omnirgb.config import load_config
 from omnirgb.data import VOCRGBDetection
 from omnirgb.decode import decode_tensor
+from evaluate import evaluate_model, print_metrics, save_metrics
 from omnirgb.losses import OmniRGBLoss
 from omnirgb.model import build_model
 
@@ -87,7 +88,7 @@ def run_periodic_inference(
     heatmap_dir.mkdir(exist_ok=True)
     heatmap_overlay_dir.mkdir(exist_ok=True)
     records = []
-    samples = int(cfg.data["train"].get("inference_samples", 4))
+    samples = int(cfg.data["train"].get("inference_samples", 8))
     saved = 0
 
     with torch.no_grad():
@@ -110,7 +111,7 @@ def run_periodic_inference(
                 heatmap_image.save(heatmap_dir / f"{image_id}.jpg")
                 heatmap_overlay.save(heatmap_overlay_dir / f"{image_id}.jpg")
                 records.append({"image_id": image_id, "detections": detections})
-                if writer is not None and saved == 0:
+                if writer is not None and saved == 3:
                     writer.add_image("inference/sample", np.asarray(overlay), epoch, dataformats="HWC")
                     writer.add_image("inference/center_heatmap", np.asarray(heatmap_image), epoch, dataformats="HWC")
                     writer.add_image("inference/heatmap_overlay", np.asarray(heatmap_overlay), epoch, dataformats="HWC")
@@ -147,6 +148,14 @@ def load_checkpoint(
     return int(state.get("epoch", 0))
 
 
+def should_run_validation(epoch: int, start_epoch: int, interval: int) -> bool:
+    if start_epoch <= 0 or epoch < start_epoch:
+        return False
+    if interval <= 0:
+        return epoch == start_epoch
+    return (epoch - start_epoch) % interval == 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/default.yaml")
@@ -178,7 +187,7 @@ def main() -> None:
     loader = make_loader(dataset, train_cfg["batch_size"], train_cfg["workers"], shuffle=True, pin_memory=pin_memory)
     inference_loader = make_loader(
         eval_dataset,
-        min(train_cfg["batch_size"], int(train_cfg.get("inference_samples", 4))),
+        min(train_cfg["batch_size"], int(train_cfg.get("inference_samples", 8))),
         train_cfg["workers"],
         shuffle=False,
         pin_memory=pin_memory,
@@ -241,6 +250,17 @@ def main() -> None:
         )
         if (epoch + 1) % int(train_cfg.get("inference_interval", 10)) == 0:
             run_periodic_inference(model, inference_loader, device, cfg, epoch + 1, output_dir, writer)
+        if should_run_validation(
+            epoch + 1,
+            int(train_cfg.get("eval_start_epoch", 0)),
+            int(train_cfg.get("eval_interval", 0)),
+        ):
+            metrics = evaluate_model(model, cfg, device, dataset=eval_dataset, desc=f"validation epoch {epoch + 1}")
+            metrics_path = output_dir / f"metrics_epoch_{epoch + 1:03d}.json"
+            save_metrics(metrics, cfg.data["dataset"]["classes"], metrics_path)
+            print_metrics(metrics, cfg.data["dataset"]["classes"])
+            if writer is not None:
+                writer.add_scalar("validation/mAP", float(metrics["mAP"]), epoch + 1)
         print(f"epoch={epoch + 1} loss={epoch_loss:.6f}")
 
     if writer is not None:

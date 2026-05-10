@@ -40,11 +40,14 @@ train:
   workers: 4
   device: cuda
   inference_interval: 10
-  inference_samples: 4
+  inference_samples: 8
+  # Full validation AP/mAP evaluation. 0 disables automatic validation.
+  eval_start_epoch: 100
+  # 0 means evaluate once at eval_start_epoch; positive values repeat on that interval.
+  eval_interval: 20
   center_weight: 1.0
   size_weight: 1.0
 
 decode:
   confidence: 0.3
   max_detections: 100
-
